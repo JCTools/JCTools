@@ -1152,15 +1152,13 @@ public class NonBlockingHashMapLong<TypeV>
         // overwrite) and not from a thread directly writing in the new table.
         private boolean copy_slot(int idx)
         {
-            // Blindly set the key slot from NO_KEY to some key which hashes here,
-            // to eagerly stop fresh put's from inserting new values in the old
-            // table when the old table is mid-resize.  We don't need to act on the
-            // results here, because our correctness stems from box'ing the Value
-            // field.  Slamming the Key field is a minor speed optimization.
-            long key;
-            while ((key = _keys[idx]) == NO_KEY)
-                CAS_key(idx, NO_KEY, (idx + _keys.length)/*a non-zero key which hashes here*/);
-
+            /**
+             * Unlike {@link NonBlockingHashMap.CHM#copy_slot}, do not fill an empty key
+             * slot.  That method fills the slot with TOMBSTONE, a sentinel that the
+             * NonBlockingHashMap iterator skips.  In this map's key slots, NO_KEY means
+             * empty and every other long is a valid key.  A filler key can therefore equal
+             * a live key, and an iterator then visits that key twice.
+             */
             // ---
             // Prevent new values from appearing in the old table.
             // Box what we see in the old table, to prevent further updates.
@@ -1185,6 +1183,14 @@ public class NonBlockingHashMapLong<TypeV>
                 oldval = _vals[idx];    // Else try, try again
             }
             if (oldval == TOMBPRIME) return false; // Copy already complete here!
+
+            // ---
+            // A put claims the key slot before it installs the value.
+            // If another thread boxed the value, only the fence orders the
+            // key read after the value read.
+            UNSAFE.loadFence();
+            final long key = _keys[idx];
+            assert key != NO_KEY;
 
             // ---
             // Copy the value into the new table, but only if we overwrite a null.
