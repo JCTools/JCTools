@@ -3,6 +3,10 @@ package org.jctools.maps.nbhs_test;
 import java.io.*;
 import java.util.Iterator;
 import java.util.NoSuchElementException;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 import org.junit.AfterClass;
 import org.junit.BeforeClass;
@@ -277,5 +281,97 @@ public class nbsi_tester
         assertFalse(set.contains(10000));
         assertTrue(set.contains(0));
         assertThrows(IllegalStateException.class, iterator::remove);
+    }
+
+    // A resize copies each 64-bit word to the new bit vector. A removed element must stay removed even when a
+    // thread that is helping with the copy runs late, after the word was copied and the remove applied to it.
+    @Test(timeout = 60000)
+    public void testRemovedStaysRemovedDuringResize() throws Exception
+    {
+        final int words = 64;
+        final AtomicReference<NonBlockingSetInt> current = new AtomicReference<>();
+        final boolean[] removed = new boolean[words];
+        final CyclicBarrier start = new CyclicBarrier(3);
+        final CyclicBarrier end = new CyclicBarrier(3);
+        final AtomicBoolean stop = new AtomicBoolean();
+        final AtomicReference<Throwable> error = new AtomicReference<>();
+        Thread grower = new Thread(() -> {
+            try
+            {
+                start.await();
+                while (!stop.get())
+                {
+                    current.get().add(words * 64 * 2); // out of range: resizes, and helps copy
+                    end.await();
+                    start.await();
+                }
+            }
+            catch (Throwable t)
+            {
+                error.set(t);
+            }
+        });
+        Thread remover = new Thread(() -> {
+            try
+            {
+                start.await();
+                while (!stop.get())
+                {
+                    NonBlockingSetInt set = current.get();
+                    for (int w = 0; w < words; w++)
+                    {
+                        removed[w] = set.remove(w * 64 + 1);
+                    }
+                    end.await();
+                    start.await();
+                }
+            }
+            catch (Throwable t)
+            {
+                error.set(t);
+            }
+        });
+        grower.setDaemon(true);
+        remover.setDaemon(true);
+        grower.start();
+        remover.start();
+        try
+        {
+            final long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+            for (int round = 0; System.nanoTime() < deadline; round++)
+            {
+                NonBlockingSetInt set = new NonBlockingSetInt();
+                for (int w = 0; w < words; w++)
+                {
+                    set.add(w * 64 + 1); // one element in each word
+                }
+                current.set(set);
+                start.await(10, TimeUnit.SECONDS);
+                end.await(10, TimeUnit.SECONDS);
+                for (int w = 0; w < words; w++)
+                {
+                    if (removed[w])
+                    {
+                        assertFalse("round " + round + ": " + (w * 64 + 1) + " is back after remove() returned true",
+                            set.contains(w * 64 + 1));
+                    }
+                }
+            }
+        }
+        finally
+        {
+            stop.set(true);
+            try
+            {
+                start.await(10, TimeUnit.SECONDS); // let both threads see stop
+            }
+            catch (Exception ignored)
+            {
+                // already failing
+            }
+            grower.join(10000);
+            remover.join(10000);
+        }
+        assertNull(error.get());
     }
 }
