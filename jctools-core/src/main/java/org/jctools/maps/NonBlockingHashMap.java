@@ -192,6 +192,10 @@ public class NonBlockingHashMap<TypeK, TypeV>
     // updates can happen to the old table (and since the K/V pair was deleted
     // nothing was copied to the new table).
     private static final Prime TOMBPRIME = new Prime(TOMBSTONE);
+    // Prime'd sentinel for a slot whose value was still null when resize boxed it.
+    // Unlike TOMBPRIME, a never-populated slot in an intermediate table does not settle
+    // key state against a stalled copy_slot coming from an older table.
+    private static final Prime NULLPRIME = new Prime(null);
 
     // --- key,val -------------------------------------------------------------
     // Access K,V for a given idx
@@ -242,7 +246,7 @@ public class NonBlockingHashMap<TypeK, TypeV>
                 Object V = val(kvs, i);
                 Object U = Prime.unbox(V);
                 String p = (V == U) ? "" : "prime_";
-                String US = (U == TOMBSTONE) ? "tombstone" : U.toString();
+                String US = (U == null) ? "null" : ((U == TOMBSTONE) ? "tombstone" : U.toString());
                 System.out.println("" + i + " (" + KS + "," + p + US + ")");
             }
         }
@@ -263,7 +267,7 @@ public class NonBlockingHashMap<TypeK, TypeV>
             Object val = val(kvs, i);
             Object U = Prime.unbox(val);
             if (key != null && key != TOMBSTONE &&  // key is sane
-                val != null && U != TOMBSTONE)
+                val != null && U != null && U != TOMBSTONE)
             { // val is sane
                 String p = (val == U) ? "" : "prime_";
                 System.out.println("" + i + " (" + key + "," + p + val + ")");
@@ -856,6 +860,13 @@ public class NonBlockingHashMap<TypeK, TypeV>
             // fail this fast cutout and fall into the check for table-full.
             if (putval == V) return V; // Fast cutout for no-change
 
+            // If copy_slot is trying to backfill from an older table and this slot already
+            // holds a value, tombstone, or non-null Prime, the key already settled here and
+            // must not be forwarded past this table (which could otherwise resurrect a
+            // removed key in a later resize).
+            if (expVal == null && V != null && V != NULLPRIME)
+                return Prime.unbox(V);
+
             // See if we want to move to a new table (to avoid high average re-probe
             // counts).  We only check on the initial set of a Value from null to
             // not-null (i.e., once per key-insert).  Of course we got a 'free' check
@@ -879,7 +890,7 @@ public class NonBlockingHashMap<TypeK, TypeV>
             // If so, copy our slot and retry in the new table.
             if (newkvs != null)
             {
-                return putIfMatch0(topmap, chm.copy_slot_and_check(topmap, kvs, idx, expVal), key, putval, expVal);
+                return continuePutInNewTable(topmap, chm, kvs, idx, key, putval, expVal);
             }
             // ---
             // We are finally prepared to update the existing table
@@ -916,7 +927,7 @@ public class NonBlockingHashMap<TypeK, TypeV>
             // If a Prime'd value got installed, we need to re-run the put on the
             // new table.  Otherwise we lost the CAS to another racing put.
             if (V instanceof Prime)
-                return putIfMatch0(topmap, chm.copy_slot_and_check(topmap, kvs, idx, expVal), key, putval, expVal);
+                return continuePutInNewTable(topmap, chm, kvs, idx, key, putval, expVal);
 
             // Simply retry from the start.
             // NOTE: need the fence, since otherwise 'val(kvs,idx)' load could be hoisted
@@ -936,6 +947,32 @@ public class NonBlockingHashMap<TypeK, TypeV>
 
         // We won; we know the update happened as expected.
         return (V == null && expVal != null) ? TOMBSTONE : V;
+    }
+
+    /**
+     * Helps copy {@code kvs[idx]} and continues {@link #putIfMatch0} in {@code nextkvs}. For stalled
+     * {@code copy_slot} calls ({@code expVal == null}), stops if {@code kvs[idx]} was settled with a
+     * non-{@link #NULLPRIME} sentinel so an older value cannot be forwarded across resizes past a
+     * deletion or update in {@code kvs}.
+     */
+    private static Object continuePutInNewTable(
+        final NonBlockingHashMap topmap,
+        final CHM chm,
+        final Object[] kvs,
+        final int idx,
+        final Object key,
+        final Object putval,
+        final Object expVal
+    )
+    {
+        final Object[] nextkvs = chm.copy_slot_and_check(topmap, kvs, idx, expVal);
+        if (expVal == null)
+        {
+            final Object boxed = val(kvs, idx);
+            if (boxed != NULLPRIME)
+                return Prime.unbox(boxed);
+        }
+        return putIfMatch0(topmap, nextkvs, key, putval, expVal);
     }
 
     // --- help_copy ---------------------------------------------------------
@@ -1326,16 +1363,13 @@ public class NonBlockingHashMap<TypeK, TypeV>
             Object oldval = val(oldkvs, idx); // Read OLD table
             while (!(oldval instanceof Prime))
             {
-                final Prime box = (oldval == null || oldval == TOMBSTONE) ? TOMBPRIME : new Prime(oldval);
+                final Prime box = (oldval == null) ? NULLPRIME : ((oldval == TOMBSTONE) ? TOMBPRIME : new Prime(oldval));
                 if (CAS_val(oldkvs, idx, oldval, box))
                 { // CAS down a box'd version of oldval
-                 // If we made the Value slot hold a TOMBPRIME, then we both
-                 // prevented further updates here but also the (absent)
-                 // oldval is vacuously available in the new table.  We
-                 // return with true here: any thread looking for a value for
-                 // this key can correctly go straight to the new table and
-                 // skip looking in the old table.
-                    if (box == TOMBPRIME)
+                 // If we made the Value slot hold a TOMBPRIME or NULLPRIME, then we both
+                 // prevented further updates here and there is no live value to copy into
+                 // the new table (see #438 for distinguishing NULLPRIME vs TOMBPRIME).
+                    if (box == TOMBPRIME || box == NULLPRIME)
                         return true;
                     // Otherwise we boxed something, but it still needs to be
                     // copied into the new table.
@@ -1344,7 +1378,7 @@ public class NonBlockingHashMap<TypeK, TypeV>
                 }
                 oldval = val(oldkvs, idx); // Else try, try again
             }
-            if (oldval == TOMBPRIME) return false; // Copy already complete here!
+            if (oldval == TOMBPRIME || oldval == NULLPRIME) return false; // Copy already complete here!
 
             // ---
             // Copy the value into the new table, but only if we overwrite a null.
