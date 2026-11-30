@@ -190,6 +190,8 @@ public class MpscAtomicUnpaddedArrayQueue<E> extends MpscAtomicUnpaddedArrayQueu
 
         final int mask = this.mask;
         final long capacity = mask + 1;
+        // a threshold above capacity must not let us claim a slot the consumer has not freed yet
+        final long limit = Math.min(threshold, capacity);
 
         long producerLimit = lvProducerLimit();
         long pIndex;
@@ -198,11 +200,11 @@ public class MpscAtomicUnpaddedArrayQueue<E> extends MpscAtomicUnpaddedArrayQueu
             pIndex = lvProducerIndex();
             long available = producerLimit - pIndex;
             long size = capacity - available;
-            if (size >= threshold)
+            if (size >= limit)
             {
                 final long cIndex = lvConsumerIndex();
                 size = pIndex - cIndex;
-                if (size >= threshold)
+                if (size >= limit)
                 {
                     return false; // the size exceeds threshold
                 }

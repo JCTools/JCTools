@@ -34,6 +34,26 @@ public class QueueSanityTestMpscArrayExtended
     }
 
     @Test
+    public void testOfferWithThresholdAboveCapacity()
+    {
+        final MpscArrayQueue<Integer> q = new MpscArrayQueue<Integer>(4);
+        int i;
+        for (i = 0; i < 4; ++i)
+        {
+            Assert.assertTrue(q.offerIfBelowThreshold(i, 8));
+        }
+        // The queue is full: a threshold above the capacity must not overwrite elements not consumed yet.
+        Assert.assertFalse(q.offerIfBelowThreshold(i, 8));
+        Assert.assertFalse(q.offerIfBelowThreshold(i, Integer.MAX_VALUE));
+        Assert.assertEquals(4, q.size());
+        for (i = 0; i < 4; ++i)
+        {
+            Assert.assertEquals(Integer.valueOf(i), q.poll());
+        }
+        Assert.assertNull(q.poll());
+    }
+
+    @Test
     public void testOfferPollSemantics() throws Exception
     {
         final AtomicBoolean stop = new AtomicBoolean();
