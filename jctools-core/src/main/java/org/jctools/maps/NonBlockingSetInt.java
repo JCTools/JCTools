@@ -27,7 +27,9 @@ import org.jctools.util.RangeUtil;
 
 /**
  * A multi-threaded bit-vector set, implemented as an array of primitive
- * {@code longs}.  All operations are non-blocking and multi-threaded safe.
+ * {@code longs}.  All operations are multi-threaded safe.  They are non-blocking,
+ * except that while the bit-vector grows, a thread can wait for another thread
+ * that is copying a word to the larger bit-vector.
  * {@link #contains(int)} calls are roughly the same speed as a {load, mask}
  * sequence.  {@link #add(int)} and {@link #remove(int)} calls are a tad more
  * expensive than a {load, mask, store} sequence because they must use a CAS.
@@ -469,9 +471,9 @@ public class NonBlockingSetInt extends AbstractSet<Integer> implements Serializa
 
         // Help copy this one word.  State Machine.
         // (1) If not "made immutable" in the old array, set the sign bit to make
-        //     it immutable.
-        // (2) If non-zero in old array & zero in new, CAS new from 0 to copy-of-old
-        // (3) If non-zero in old array & non-zero in new, CAS old to zero
+        //     it immutable.  The thread whose CAS does this copies the word:
+        // (2) If non-zero in old array, OR the old bits into the new array
+        // (3) Set old to zero (but immutable); other threads wait for this
         // (4) Zero in old, new is valid
         // At this point, old should be immutable-zero & new has a copy of bits
         private NBSI help_copy_impl(int i)
@@ -490,6 +492,9 @@ public class NonBlockingSetInt extends AbstractSet<Integer> implements Serializa
 
             // Transit from state 1: word is not immutable yet
             // Immutable is in bit 63, the sign bit.
+            // The thread whose CAS makes the word immutable copies it, alone. A helper that copied a word it
+            // did not freeze could run late: after the copy completed and a remove emptied the new word, "new
+            // word is 0" looks like "not copied yet", and the stale bits would be written back.
             long bits = old._bits[j >> 6];
             while (bits >= 0)
             {      // Still in state (1)?
@@ -497,30 +502,26 @@ public class NonBlockingSetInt extends AbstractSet<Integer> implements Serializa
                 bits |= mask(63);       // Target state of bits: sign-bit means immutable
                 if (old.CAS(j >> 6, oldbits, bits))
                 {
-                    if (oldbits == 0) _copyDone.addAndGet(1);
-                    break;                // Success - old array word is now immutable
+                    if (oldbits != 0)
+                    {   // Other threads may set bits here that the old array could not hold, so OR the old bits in
+                        long new_bits;
+                        do
+                        {
+                            new_bits = UNSAFE.getLongVolatile(nnn._bits, rawIndex(nnn._bits, j >> 6));
+                        }
+                        while (!nnn.CAS(j >> 6, new_bits, new_bits | oldbits));
+                        UNSAFE.putLongVolatile(old._bits, rawIndex(old._bits, j >> 6), mask(63));
+                    }
+                    _copyDone.addAndGet(1); // One more word finished copying
+                    return this;
                 }
                 bits = old._bits[j >> 6]; // Retry if CAS failed
             }
 
-            // Transit from state 2: non-zero in old and zero in new
-            if (bits != mask(63))
-            {  // Non-zero in old?
-                long new_bits = nnn._bits[j >> 6];
-                if (new_bits == 0)
-                {   // New array is still zero
-                    new_bits = bits & ~mask(63); // Desired new value: a mutable copy of bits
-                    // One-shot CAS attempt, no loop, from 0 to non-zero.
-                    // If it fails, somebody else did the copy for us
-                    if (!nnn.CAS(j >> 6, 0, new_bits))
-                        new_bits = nnn._bits[j >> 6]; // Since it failed, get the new value
-                    assert new_bits != 0;
-                }
-
-                // Transit from state 3: non-zero in old and non-zero in new
-                // One-shot CAS attempt, no loop, from non-zero to 0 (but immutable)
-                if (old.CAS(j >> 6, bits, mask(63)))
-                    _copyDone.addAndGet(1); // One more word finished copying
+            // Another thread froze this word and is copying it: wait until it is done
+            while (UNSAFE.getLongVolatile(old._bits, rawIndex(old._bits, j >> 6)) != mask(63))
+            {
+                Thread.yield();
             }
 
             // Now in state 4: zero (and immutable) in old
