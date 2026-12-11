@@ -87,11 +87,43 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     }
 
     @Test
-    public void resizeInProgressAtCounterWrapIsEmpty()
+    public void resizeInProgressBeforeCounterWrapIsEmpty()
     {
         setConsumerIndex(Long.MAX_VALUE - 1);
         setProducerIndex(Long.MAX_VALUE);
         assertTrue(queue.isEmpty());
+    }
+
+    @Test
+    public void resizeInProgressAtNegativeIndexIsEmpty()
+    {
+        setConsumerIndex(-2);
+        setProducerIndex(-1);
+        assertTrue(queue.isEmpty());
+    }
+
+    @Test
+    public void resizeInProgressAfterCounterWrapIsEmpty()
+    {
+        setConsumerIndex(Long.MIN_VALUE);
+        setProducerIndex(Long.MIN_VALUE + 1);
+        assertTrue(queue.isEmpty());
+    }
+
+    @Test
+    public void nonEmptyAcrossCounterWrap()
+    {
+        setConsumerIndex(Long.MAX_VALUE - 1);
+        setProducerIndex(Long.MIN_VALUE);
+        assertFalse(queue.isEmpty());
+    }
+
+    @Test
+    public void resizeInProgressAcrossCounterWrapIsNotEmpty()
+    {
+        setConsumerIndex(Long.MAX_VALUE - 1);
+        setProducerIndex(Long.MIN_VALUE + 1);
+        assertFalse(queue.isEmpty());
     }
 
     @Test

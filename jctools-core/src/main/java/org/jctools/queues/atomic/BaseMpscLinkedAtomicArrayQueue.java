@@ -240,7 +240,7 @@ abstract class BaseMpscLinkedAtomicArrayQueue<E> extends BaseMpscLinkedAtomicArr
         final long cIndex = lvConsumerIndex();
         long pIndex = lvProducerIndex();
         // The lowest producer index bit signals a resize in progress; strip it to compare logical indexes.
-        pIndex -= (pIndex & 1);
+        pIndex &= ~1L;
         return cIndex == pIndex;
     }
 
