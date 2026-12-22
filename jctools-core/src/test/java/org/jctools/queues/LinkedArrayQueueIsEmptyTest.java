@@ -35,7 +35,7 @@ public class LinkedArrayQueueIsEmptyTest extends AbstractLinkedArrayQueueIsEmpty
 {
     public LinkedArrayQueueIsEmptyTest(String queueName, Supplier<Queue<Integer>> queueFactory)
     {
-        super(queueFactory);
+        super(queueName, queueFactory);
     }
 
     @Parameterized.Parameters(name = "{0}")

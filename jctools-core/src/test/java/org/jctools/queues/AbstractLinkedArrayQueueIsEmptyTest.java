@@ -32,12 +32,14 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
 {
     private static final Integer ELEMENT = 1;
 
+    private final String queueName;
     private final Supplier<Queue<Integer>> queueFactory;
 
     private Queue<Integer> queue;
 
-    protected AbstractLinkedArrayQueueIsEmptyTest(Supplier<Queue<Integer>> queueFactory)
+    protected AbstractLinkedArrayQueueIsEmptyTest(String queueName, Supplier<Queue<Integer>> queueFactory)
     {
+        this.queueName = queueName;
         this.queueFactory = queueFactory;
     }
 
@@ -50,16 +52,16 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     @Test
     public void emptyQueueIsEmpty()
     {
-        assertTrue(queue.isEmpty());
+        assertTrue(queueName + " should be empty", queue.isEmpty());
     }
 
     @Test
     public void nonEmptyQueueIsNotEmpty()
     {
-        assertTrue(queue.offer(ELEMENT));
-        assertFalse(queue.isEmpty());
-        assertEquals(ELEMENT, queue.poll());
-        assertTrue(queue.isEmpty());
+        assertTrue(queueName + " should accept an element", queue.offer(ELEMENT));
+        assertFalse(queueName + " should not be empty after offer", queue.isEmpty());
+        assertEquals(queueName + " should return the offered element", ELEMENT, queue.poll());
+        assertTrue(queueName + " should be empty after poll", queue.isEmpty());
     }
 
     @Test
@@ -67,7 +69,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(2);
         setProducerIndex(3);
-        assertTrue(queue.isEmpty());
+        assertTrue(queueName + " should be empty during resize at consumer index", queue.isEmpty());
     }
 
     @Test
@@ -75,7 +77,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(2);
         setProducerIndex(5);
-        assertFalse(queue.isEmpty());
+        assertFalse(queueName + " should not be empty during resize behind consumer index", queue.isEmpty());
     }
 
     @Test
@@ -83,7 +85,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(0);
         setProducerIndex(3);
-        assertFalse(queue.isEmpty());
+        assertFalse(queueName + " should not be empty during resize ahead of consumer index", queue.isEmpty());
     }
 
     @Test
@@ -91,7 +93,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(Long.MAX_VALUE - 1);
         setProducerIndex(Long.MAX_VALUE);
-        assertTrue(queue.isEmpty());
+        assertTrue(queueName + " should be empty during resize before counter wrap", queue.isEmpty());
     }
 
     @Test
@@ -99,7 +101,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(-2);
         setProducerIndex(-1);
-        assertTrue(queue.isEmpty());
+        assertTrue(queueName + " should be empty during resize at negative index", queue.isEmpty());
     }
 
     @Test
@@ -107,7 +109,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(Long.MIN_VALUE);
         setProducerIndex(Long.MIN_VALUE + 1);
-        assertTrue(queue.isEmpty());
+        assertTrue(queueName + " should be empty during resize after counter wrap", queue.isEmpty());
     }
 
     @Test
@@ -115,7 +117,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(Long.MAX_VALUE - 1);
         setProducerIndex(Long.MIN_VALUE);
-        assertFalse(queue.isEmpty());
+        assertFalse(queueName + " should not be empty across counter wrap", queue.isEmpty());
     }
 
     @Test
@@ -123,7 +125,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(Long.MAX_VALUE - 1);
         setProducerIndex(Long.MIN_VALUE + 1);
-        assertFalse(queue.isEmpty());
+        assertFalse(queueName + " should not be empty during resize across counter wrap", queue.isEmpty());
     }
 
     @Test
@@ -131,7 +133,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(2);
         setProducerIndex(2);
-        assertTrue(queue.isEmpty());
+        assertTrue(queueName + " should be empty without resize in progress", queue.isEmpty());
     }
 
     @Test
@@ -139,7 +141,7 @@ public abstract class AbstractLinkedArrayQueueIsEmptyTest
     {
         setConsumerIndex(2);
         setProducerIndex(4);
-        assertFalse(queue.isEmpty());
+        assertFalse(queueName + " should not be empty without resize in progress", queue.isEmpty());
     }
 
     private void setConsumerIndex(long value)

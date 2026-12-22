@@ -30,7 +30,7 @@ public class LinkedArrayQueueIsEmptyVarHandleTest extends AbstractLinkedArrayQue
 {
     public LinkedArrayQueueIsEmptyVarHandleTest(String queueName, Supplier<Queue<Integer>> queueFactory)
     {
-        super(queueFactory);
+        super(queueName, queueFactory);
     }
 
     @Parameterized.Parameters(name = "{0}")

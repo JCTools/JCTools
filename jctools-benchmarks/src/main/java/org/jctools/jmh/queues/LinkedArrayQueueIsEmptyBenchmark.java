@@ -22,7 +22,6 @@ import org.openjdk.jmh.annotations.BenchmarkMode;
 import org.openjdk.jmh.annotations.Fork;
 import org.openjdk.jmh.annotations.Measurement;
 import org.openjdk.jmh.annotations.Mode;
-import org.openjdk.jmh.annotations.OperationsPerInvocation;
 import org.openjdk.jmh.annotations.OutputTimeUnit;
 import org.openjdk.jmh.annotations.Param;
 import org.openjdk.jmh.annotations.Scope;
@@ -42,10 +41,8 @@ import java.util.concurrent.TimeUnit;
 @Measurement(iterations = 5, time = 1)
 @Fork(1)
 @State(Scope.Thread)
-@OperationsPerInvocation(LinkedArrayQueueIsEmptyBenchmark.LOOP_COUNT)
 public class LinkedArrayQueueIsEmptyBenchmark
 {
-    static final int LOOP_COUNT = 256;
     private static final Integer ELEMENT = 1;
 
     @Param({"MpscUnboundedArrayQueue", "MpscUnboundedAtomicArrayQueue", "MpscUnboundedUnpaddedArrayQueue", "MpscUnboundedAtomicUnpaddedArrayQueue"
@@ -60,29 +57,22 @@ public class LinkedArrayQueueIsEmptyBenchmark
     {
         emptyQueue = newQueue();
         nonEmptyQueue = newQueue();
-        nonEmptyQueue.offer(ELEMENT);
-    }
-
-    @Benchmark
-    public int empty()
-    {
-        return countEmpty(emptyQueue);
-    }
-
-    @Benchmark
-    public int nonEmpty()
-    {
-        return countEmpty(nonEmptyQueue);
-    }
-
-    private static int countEmpty(Queue<Integer> queue)
-    {
-        int result = 0;
-        for (int i = 0; i < LOOP_COUNT; i++)
+        if (!nonEmptyQueue.offer(ELEMENT))
         {
-            result += queue.isEmpty() ? 1 : 0;
+            throw new IllegalStateException("Failed to seed nonEmptyQueue");
         }
-        return result;
+    }
+
+    @Benchmark
+    public boolean empty()
+    {
+        return emptyQueue.isEmpty();
+    }
+
+    @Benchmark
+    public boolean nonEmpty()
+    {
+        return nonEmptyQueue.isEmpty();
     }
 
     private Queue<Integer> newQueue()
