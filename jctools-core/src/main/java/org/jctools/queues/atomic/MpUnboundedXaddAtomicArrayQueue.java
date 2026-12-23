@@ -101,6 +101,7 @@ abstract class MpUnboundedXaddAtomicArrayQueueProducerChunk<R extends MpUnbounde
     
     private volatile R producerChunk;
     private volatile long producerChunkIndex;
+    int remainingPooledChunks;
 
 
     final long lvProducerChunkIndex()
@@ -251,7 +252,7 @@ abstract class MpUnboundedXaddAtomicArrayQueue<R extends MpUnboundedXaddAtomicCh
 
     /**
      * @param chunkSize The buffer size to be used in each chunk of this queue
-     * @param maxPooledChunks The maximum number of reused chunks kept around to avoid allocation, chunks are pre-allocated
+     * @param maxPooledChunks The maximum number of reused chunks kept around to avoid allocation, chunks are lazily allocated
      */
     MpUnboundedXaddAtomicArrayQueue(int chunkSize, int maxPooledChunks)
     {
@@ -263,17 +264,14 @@ abstract class MpUnboundedXaddAtomicArrayQueue<R extends MpUnboundedXaddAtomicCh
 
         this.chunkMask = chunkSize - 1;
         this.chunkShift = Integer.numberOfTrailingZeros(chunkSize);
-        freeChunksPool = new SpscAtomicUnpaddedArrayQueue<R>(maxPooledChunks);
+        this.maxPooledChunks = maxPooledChunks;
+        this.freeChunksPool = maxPooledChunks == 0 ? null : new SpscAtomicUnpaddedArrayQueue<R>(maxPooledChunks);
+        this.remainingPooledChunks = maxPooledChunks > 0 ? maxPooledChunks - 1 : 0;
 
         final R first = newChunk(0, null, chunkSize, maxPooledChunks > 0);
         soProducerChunk(first);
         soProducerChunkIndex(0);
         soConsumerChunk(first);
-        for (int i = 1; i < maxPooledChunks; i++)
-        {
-            freeChunksPool.offer(newChunk(NOT_USED, null, chunkSize, true));
-        }
-        this.maxPooledChunks = maxPooledChunks;
     }
 
     public final int chunkSize()
@@ -387,6 +385,10 @@ abstract class MpUnboundedXaddAtomicArrayQueue<R extends MpUnboundedXaddAtomicCh
 
     private R newOrPooledChunk(R prevChunk, long nextChunkIndex)
     {
+        if (maxPooledChunks == 0)
+        {
+            return newChunk(nextChunkIndex, prevChunk, chunkMask + 1, false);
+        }
         R newChunk = freeChunksPool.poll();
         if (newChunk != null)
         {
@@ -398,7 +400,12 @@ abstract class MpUnboundedXaddAtomicArrayQueue<R extends MpUnboundedXaddAtomicCh
         }
         else
         {
-            newChunk = newChunk(nextChunkIndex, prevChunk, chunkMask + 1, false);
+            final boolean pooled = remainingPooledChunks > 0;
+            newChunk = newChunk(nextChunkIndex, prevChunk, chunkMask + 1, pooled);
+            if (pooled)
+            {
+                remainingPooledChunks--;
+            }
         }
         return newChunk;
     }

@@ -36,7 +36,7 @@ public class MpmcUnboundedXaddAtomicArrayQueue<E> extends MpUnboundedXaddAtomicA
 
     /**
      * @param chunkSize The buffer size to be used in each chunk of this queue
-     * @param maxPooledChunks The maximum number of reused chunks kept around to avoid allocation, chunks are pre-allocated
+     * @param maxPooledChunks The maximum number of reused chunks kept around to avoid allocation, chunks are lazily allocated
      */
     public MpmcUnboundedXaddAtomicArrayQueue(int chunkSize, int maxPooledChunks)
     {
