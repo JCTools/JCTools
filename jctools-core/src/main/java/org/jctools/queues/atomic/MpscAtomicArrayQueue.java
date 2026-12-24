@@ -240,11 +240,12 @@ public class MpscAtomicArrayQueue<E> extends MpscAtomicArrayQueueL3Pad<E> implem
     }
 
     /**
-     * {@link #offer}} if {@link #size()} is less than threshold.
+     * {@link #offer Offers} the object if {@link #size()} is less than the threshold.
      *
      * @param e         the object to offer onto the queue, not null
      * @param threshold the maximum allowable size
-     * @return true if the offer is successful, false if queue size exceeds threshold
+     * @return true if the offer is successful, false if the queue size is at or above the threshold
+     * @throws IllegalArgumentException if the threshold is greater than {@link #capacity()}
      * @since 1.0.1
      */
     public boolean offerIfBelowThreshold(final E e, int threshold)
@@ -256,8 +257,10 @@ public class MpscAtomicArrayQueue<E> extends MpscAtomicArrayQueueL3Pad<E> implem
 
         final int mask = this.mask;
         final long capacity = mask + 1;
-        // a threshold above capacity must not let us claim a slot the consumer has not freed yet
-        final long limit = Math.min(threshold, capacity);
+        if (threshold > capacity)
+        {
+            throw new IllegalArgumentException("threshold is greater than capacity: " + threshold + " > " + capacity);
+        }
 
         long producerLimit = lvProducerLimit();
         long pIndex;
@@ -266,13 +269,13 @@ public class MpscAtomicArrayQueue<E> extends MpscAtomicArrayQueueL3Pad<E> implem
             pIndex = lvProducerIndex();
             long available = producerLimit - pIndex;
             long size = capacity - available;
-            if (size >= limit)
+            if (size >= threshold)
             {
                 final long cIndex = lvConsumerIndex();
                 size = pIndex - cIndex;
-                if (size >= limit)
+                if (size >= threshold)
                 {
-                    return false; // the size exceeds threshold
+                    return false;
                 }
                 else
                 {
