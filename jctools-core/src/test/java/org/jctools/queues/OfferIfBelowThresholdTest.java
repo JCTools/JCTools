@@ -46,6 +46,20 @@ public class OfferIfBelowThresholdTest
         return ((OfferIfBelowThreshold<Integer>) queue).offerIfBelowThreshold(e, threshold);
     }
 
+    private static void assertThresholdRejected(Queue<Integer> queue, int threshold)
+    {
+        Assert.assertThrows(IllegalArgumentException.class, () -> offerIfBelowThreshold(queue, -1, threshold));
+    }
+
+    private static void assertDrainsInOrder(Queue<Integer> queue, int count)
+    {
+        for (int i = 0; i < count; ++i)
+        {
+            Assert.assertEquals(Integer.valueOf(i), queue.poll());
+        }
+        Assert.assertNull(queue.poll());
+    }
+
     @Test
     public void testOfferWithThreshold()
     {
@@ -66,5 +80,60 @@ public class OfferIfBelowThresholdTest
         //different task priorities.
         Assert.assertTrue(offerIfBelowThreshold(queue, i, 9));
         Assert.assertTrue(offerIfBelowThreshold(queue, i, 16));
+    }
+
+    @Test
+    public void testOfferWithThresholdAtCapacity()
+    {
+        Queue<Integer> queue = factory.apply(4);
+        try
+        {
+            for (int i = 0; i < 4; ++i)
+            {
+                Assert.assertTrue(offerIfBelowThreshold(queue, i, 4));
+            }
+            Assert.assertFalse(offerIfBelowThreshold(queue, 4, 4));
+        }
+        catch (IllegalArgumentException e)
+        {
+            Assert.fail("threshold equal to capacity was rejected: " + e.getMessage());
+        }
+        assertDrainsInOrder(queue, 4);
+    }
+
+    @Test
+    public void testOfferWithNonPositiveThreshold()
+    {
+        Queue<Integer> queue = factory.apply(4);
+        int[] thresholds = {0, -1, -(1 << 30), -(1 << 30) - 1, Integer.MIN_VALUE + 1, Integer.MIN_VALUE};
+        for (int threshold : thresholds)
+        {
+            Assert.assertFalse("threshold " + threshold, offerIfBelowThreshold(queue, threshold, threshold));
+        }
+        Assert.assertTrue(queue.isEmpty());
+    }
+
+    @Test
+    public void testOfferWithThresholdAboveCapacityOnEmptyQueue()
+    {
+        Queue<Integer> queue = factory.apply(4);
+        assertThresholdRejected(queue, 5);
+        assertThresholdRejected(queue, 1 << 30);
+        assertThresholdRejected(queue, Integer.MAX_VALUE);
+        Assert.assertTrue(queue.isEmpty());
+        Assert.assertNull(queue.poll());
+    }
+
+    @Test
+    public void testOfferWithThresholdAboveCapacityOnFullQueue()
+    {
+        Queue<Integer> queue = factory.apply(4);
+        for (int i = 0; i < 4; ++i)
+        {
+            Assert.assertTrue(queue.offer(i));
+        }
+        assertThresholdRejected(queue, 5);
+        assertThresholdRejected(queue, Integer.MAX_VALUE);
+        assertDrainsInOrder(queue, 4);
     }
 }
