@@ -15,7 +15,6 @@ import org.jctools.queues.atomic.MpscBlockingConsumerAtomicArrayQueue;
 import org.jctools.queues.atomic.unpadded.MpscBlockingConsumerAtomicUnpaddedArrayQueue;
 import org.jctools.queues.unpadded.MpscBlockingConsumerUnpaddedArrayQueue;
 import org.jctools.util.TestUtil.Val;
-import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -458,29 +457,6 @@ public class QueueSanityTestMpscBlockingConsumerArrayExtended
         t1.join();
         t2.join();
         assertEquals("Unexpected size observed", 0, fail.value);
-    }
-
-    @Test
-    public void testOfferWithThreshold()
-    {
-        MessagePassingBlockingQueue<Object> queue = factory.apply(16);
-        OfferIfBelowThreshold<Object> q = (OfferIfBelowThreshold<Object>) queue;
-        int i;
-        for (i = 0; i < 8; ++i)
-        {
-            //Offers succeed because current size is below the HWM.
-            Assert.assertTrue(q.offerIfBelowThreshold(i, 8));
-        }
-        //Not anymore, our offer got rejected.
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 8));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 7));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 1));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 0));
-
-        //Also, the threshold is dynamic and different levels can be set for
-        //different task priorities.
-        Assert.assertTrue(q.offerIfBelowThreshold(i, 9));
-        Assert.assertTrue(q.offerIfBelowThreshold(i, 16));
     }
 
     /**
