@@ -375,8 +375,9 @@ abstract class BaseSpscLinkedVarHandleArrayQueue<E> extends BaseSpscLinkedVarHan
         boolean isNextBuffer = e == JUMP;
         if (null != e && !isNextBuffer)
         {
-            soConsumerIndex(index + 1);// this ensures correctness on 32bit platforms
+            // On `offerColdPath` the producer depends on consumer index to signal availability, so ref write must precede index write
             soRefElement(buffer, offset, null);
+            soConsumerIndex(index + 1);// this ensures correctness on 32bit platforms
             return (E) e;
         }
         else if (isNextBuffer)
@@ -456,8 +457,8 @@ abstract class BaseSpscLinkedVarHandleArrayQueue<E> extends BaseSpscLinkedVarHan
         }
         else
         {
+            soRefElement(nextBuffer, offset, null);// slot first, then index: see poll()
             soConsumerIndex(index + 1);// this ensures correctness on 32bit platforms
-            soRefElement(nextBuffer, offset, null);
             return n;
         }
     }
