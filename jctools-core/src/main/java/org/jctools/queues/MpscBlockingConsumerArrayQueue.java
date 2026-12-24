@@ -270,11 +270,11 @@ public class MpscBlockingConsumerArrayQueue<E> extends MpscBlockingConsumerArray
     }
 
     /**
-     * {@link #offer} if {@link #size()} is less than threshold.
+     * {@link #offer Offers} the object if {@link #size()} is less than the threshold.
      *
      * @param e         the object to offer onto the queue, not null
      * @param threshold the maximum allowable size
-     * @return true if the offer is successful, false if queue size exceeds threshold
+     * @return true if the offer is successful, false if the queue size is at or above the threshold
      * @throws IllegalArgumentException if the threshold is greater than {@link #capacity()}
      * @since 3.0.1
      */
@@ -290,6 +290,11 @@ public class MpscBlockingConsumerArrayQueue<E> extends MpscBlockingConsumerArray
         if (threshold > (capacity >> 1))
         {
             throw new IllegalArgumentException("threshold is greater than capacity: " + threshold + " > " + (capacity >> 1));
+        }
+        // offerAndWakeup does not compare the size with the threshold
+        if (threshold <= 0)
+        {
+            return false;
         }
         final long shiftedThreshold = ((long) threshold) << 1;
         final E[] buffer = this.producerBuffer;
