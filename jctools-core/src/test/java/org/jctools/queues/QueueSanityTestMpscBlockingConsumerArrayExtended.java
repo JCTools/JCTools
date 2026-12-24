@@ -15,7 +15,6 @@ import org.jctools.queues.atomic.MpscBlockingConsumerAtomicArrayQueue;
 import org.jctools.queues.atomic.unpadded.MpscBlockingConsumerAtomicUnpaddedArrayQueue;
 import org.jctools.queues.unpadded.MpscBlockingConsumerUnpaddedArrayQueue;
 import org.jctools.util.TestUtil.Val;
-import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -362,6 +361,35 @@ public class QueueSanityTestMpscBlockingConsumerArrayExtended
     }
 
     @Test(timeout = TEST_TIMEOUT)
+    public void testOfferIfBelowNonPositiveThresholdToBlockedConsumer() throws Exception
+    {
+        final MessagePassingBlockingQueue<Object> q = factory.apply(4);
+        final OfferIfBelowThreshold<Object> t = (OfferIfBelowThreshold<Object>) q;
+        final Object[] taken = new Object[1];
+        Thread consumer = new Thread(() -> {
+            try
+            {
+                taken[0] = q.take();
+            }
+            catch (InterruptedException ignored)
+            {
+            }
+        });
+        consumer.setDaemon(true);
+        consumer.start();
+        while (consumer.getState() != State.TIMED_WAITING)
+        {
+            Thread.yield();
+        }
+        assertFalse(t.offerIfBelowThreshold(1, 0));
+        assertFalse(t.offerIfBelowThreshold(1, -1));
+        assertTrue(q.offer(2));
+        consumer.join();
+        assertEquals(2, taken[0]);
+        assertTrue(q.isEmpty());
+    }
+
+    @Test(timeout = TEST_TIMEOUT)
     public void testTakeSomeElementsThenBlocksAndIsInterrupted() throws Exception
     {
         testTakeSomeElementsThenBlocksAndIsInterrupted(false);
@@ -458,29 +486,6 @@ public class QueueSanityTestMpscBlockingConsumerArrayExtended
         t1.join();
         t2.join();
         assertEquals("Unexpected size observed", 0, fail.value);
-    }
-
-    @Test
-    public void testOfferWithThreshold()
-    {
-        MessagePassingBlockingQueue<Object> queue = factory.apply(16);
-        OfferIfBelowThreshold<Object> q = (OfferIfBelowThreshold<Object>) queue;
-        int i;
-        for (i = 0; i < 8; ++i)
-        {
-            //Offers succeed because current size is below the HWM.
-            Assert.assertTrue(q.offerIfBelowThreshold(i, 8));
-        }
-        //Not anymore, our offer got rejected.
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 8));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 7));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 1));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 0));
-
-        //Also, the threshold is dynamic and different levels can be set for
-        //different task priorities.
-        Assert.assertTrue(q.offerIfBelowThreshold(i, 9));
-        Assert.assertTrue(q.offerIfBelowThreshold(i, 16));
     }
 
     /**

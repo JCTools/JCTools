@@ -212,11 +212,12 @@ public class MpscArrayQueue<E> extends MpscArrayQueueL3Pad<E> implements OfferIf
     }
 
     /**
-     * {@link #offer}} if {@link #size()} is less than threshold.
+     * {@link #offer Offers} the object if {@link #size()} is less than the threshold.
      *
      * @param e         the object to offer onto the queue, not null
      * @param threshold the maximum allowable size
-     * @return true if the offer is successful, false if queue size exceeds threshold
+     * @return true if the offer is successful, false if the queue size is at or above the threshold
+     * @throws IllegalArgumentException if the threshold is greater than {@link #capacity()}
      * @since 1.0.1
      */
     public boolean offerIfBelowThreshold(final E e, int threshold)
@@ -228,6 +229,10 @@ public class MpscArrayQueue<E> extends MpscArrayQueueL3Pad<E> implements OfferIf
 
         final long mask = this.mask;
         final long capacity = mask + 1;
+        if (threshold > capacity)
+        {
+            throw new IllegalArgumentException("threshold is greater than capacity: " + threshold + " > " + capacity);
+        }
 
         long producerLimit = lvProducerLimit();
         long pIndex;
@@ -242,7 +247,7 @@ public class MpscArrayQueue<E> extends MpscArrayQueueL3Pad<E> implements OfferIf
                 size = pIndex - cIndex;
                 if (size >= threshold)
                 {
-                    return false; // the size exceeds threshold
+                    return false;
                 }
                 else
                 {
