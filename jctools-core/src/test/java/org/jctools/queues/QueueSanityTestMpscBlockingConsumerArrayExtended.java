@@ -379,6 +379,21 @@ public class QueueSanityTestMpscBlockingConsumerArrayExtended
         assertEquals(1, q.poll());
     }
 
+    @Test(timeout = TEST_TIMEOUT)
+    public void testCapacityAndOfferAtMaxCapacity()
+    {
+        final MessagePassingBlockingQueue<Object> q = factory.apply(4);
+        setMaxCapacityMasks(q);
+        assertEquals(Pow2.MAX_POW2, q.capacity());
+        assertEquals(0, q.size());
+        final long oneLap = 2L * Pow2.MAX_POW2;
+        putField(q, "producerIndex", oneLap);
+        putField(q, "consumerIndex", oneLap);
+        assertTrue("offer refused", q.offer(1));
+        assertEquals(Pow2.MAX_POW2 + 1L, ((QueueProgressIndicators) q).currentProducerIndex());
+        assertEquals(1, q.poll());
+    }
+
     // A real queue of capacity 2^30 needs a buffer of at least 4 GiB. Callers only use indices that map
     // to slot 0 of the small buffer, because the Unsafe queues do not check bounds.
     private static void setMaxCapacityMasks(Object q)

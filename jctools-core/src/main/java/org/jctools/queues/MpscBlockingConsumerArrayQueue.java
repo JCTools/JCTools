@@ -426,7 +426,7 @@ public class MpscBlockingConsumerArrayQueue<E> extends MpscBlockingConsumerArray
 
     private boolean recalculateProducerLimit(long mask, long pIndex, long producerLimit)
     {
-        return recalculateProducerLimit(pIndex, producerLimit, lvConsumerIndex(), mask + 2, mask + 2);
+        return recalculateProducerLimit(pIndex, producerLimit, lvConsumerIndex(), mask + 2L, mask + 2L);
     }
 
     private boolean recalculateProducerLimit(long pIndex, long producerLimit, long cIndex, long bufferCapacity, long threshold)
@@ -654,7 +654,7 @@ public class MpscBlockingConsumerArrayQueue<E> extends MpscBlockingConsumerArray
     @Override
     public int capacity()
     {
-        return (int) ((consumerMask + 2) >> 1);
+        return (int) ((consumerMask + 2L) >> 1);
     }
 
     @Override
