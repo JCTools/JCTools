@@ -218,6 +218,31 @@ public class NBHM_Tester2
     }
 
     @Test
+    public void testGetk()
+    {
+        final int CNT = 10000;
+        NonBlockingHashMap<String, String> nbhm = new NonBlockingHashMap<>();
+        String[] keys = new String[CNT];
+        for (int i = 0; i < CNT; i++)
+        {
+            keys[i] = "k" + i;
+            assertThat(nbhm.getk("k" + i), nullValue());
+            nbhm.put(keys[i], "v");
+            assertThat(nbhm.getk("k" + i), sameInstance(keys[i]));
+            if ((i & 1) == 1)
+            {
+                nbhm.remove("k" + i);
+                assertThat("getk after remove", nbhm.getk("k" + i), nullValue());
+            }
+        }
+        // The table was resized on the way, the removed keys are still removed
+        for (int i = 0; i < CNT; i++)
+        {
+            assertThat(nbhm.getk("k" + i), (i & 1) == 0 ? sameInstance(keys[i]) : nullValue(String.class));
+        }
+    }
+
+    @Test
     public void testIterationBig2()
     {
         final int CNT = 10000;

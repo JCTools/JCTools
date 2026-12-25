@@ -710,7 +710,8 @@ public class NonBlockingHashMap<TypeK, TypeV>
         while (true)
         {
             // Probe table.
-            final Object K = key(kvs, idx); // Get key before volatile read, could be null
+            final Object K = key(kvs, idx); // Get key   before volatile read, could be null
+            final Object V = val(kvs, idx); // Get value before volatile read, could be null or Tombstone or Prime
             if (K == null) return null;   // A clear miss
 
             // We need a volatile-read here to preserve happens-before semantics on
@@ -726,7 +727,14 @@ public class NonBlockingHashMap<TypeK, TypeV>
 
             // Key-compare
             if (keyeq(K, key, hashes, idx, fullhash))
-                return K;              // Return existing Key!
+            {
+                // Key hit!  Check for no table-copy-in-progress
+                if (!(V instanceof Prime)) // No copy?
+                    return (V == null || V == TOMBSTONE) ? null : K; // Return existing Key, unless it was removed
+                // Key hit - but slot is (possibly partially) copied to the new table.
+                // Finish the copy & retry in the new table.
+                return getk_impl(topmap, chm.copy_slot_and_check(topmap, kvs, idx, key), key); // Retry in the new table
+            }
 
             // get and put must have the same key lookup logic!  But only 'put'
             // needs to force a table-resize for a too-long key-reprobe sequence.
