@@ -30,5 +30,15 @@ jobs:
       - name: Build
         run: mvn install -DskipTests -q
 
+      - name: Check generated sources
+        run: |
+          changes=$(git status --porcelain)
+          if [ -n "$changes" ]; then
+            echo "::error::Generated sources differ from the committed copies. Run 'mvn install' and commit the files listed below."
+            git status --porcelain
+            git diff
+            exit 1
+          fi
+
       - name: Test
         run: mvn test -pl jctools-build,jctools-core,jctools-core-jdk11
