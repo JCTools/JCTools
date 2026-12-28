@@ -375,7 +375,8 @@ abstract class BaseSpscLinkedVarHandleArrayQueue<E> extends BaseSpscLinkedVarHan
         boolean isNextBuffer = e == JUMP;
         if (null != e && !isNextBuffer)
         {
-            // On `offerColdPath` the producer depends on consumer index to signal availability, so ref write must precede index write
+            // Free the slot before publishing the index: SpscGrowableArrayQueue's producer, once in its
+            // max size buffer, writes up to consumerIndex + capacity - 1 (this slot) without checking it.
             soRefElement(buffer, offset, null);
             soConsumerIndex(index + 1);// this ensures correctness on 32bit platforms
             return (E) e;
