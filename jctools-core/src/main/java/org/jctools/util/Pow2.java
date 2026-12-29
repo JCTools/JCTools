@@ -47,7 +47,7 @@ public final class Pow2
      */
     public static boolean isPowerOfTwo(final int value)
     {
-        return (value & (value - 1)) == 0;
+        return value > 0 && (value & (value - 1)) == 0;
     }
 
     /**
@@ -63,6 +63,10 @@ public final class Pow2
         if (!isPowerOfTwo(alignment))
         {
             throw new IllegalArgumentException("alignment must be a power of 2:" + alignment);
+        }
+        if (value > Long.MAX_VALUE - (alignment - 1))
+        {
+            throw new IllegalArgumentException("value too large to align to " + alignment + ": " + value);
         }
         return (value + (alignment - 1)) & ~(alignment - 1);
     }
