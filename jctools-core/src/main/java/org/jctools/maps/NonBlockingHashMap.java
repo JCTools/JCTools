@@ -730,7 +730,7 @@ public class NonBlockingHashMap<TypeK, TypeV>
             {
                 // Key hit!  Check for no table-copy-in-progress
                 if (!(V instanceof Prime)) // No copy?
-                    return (V == null || V == TOMBSTONE) ? null : K; // Return existing Key, unless it was removed
+                    return (V == null || V == TOMBSTONE) ? null : K; // Return the existing Key, unless it has no mapping
                 // Key hit - but slot is (possibly partially) copied to the new table.
                 // Finish the copy & retry in the new table.
                 return getk_impl(topmap, chm.copy_slot_and_check(topmap, kvs, idx, key), key); // Retry in the new table
