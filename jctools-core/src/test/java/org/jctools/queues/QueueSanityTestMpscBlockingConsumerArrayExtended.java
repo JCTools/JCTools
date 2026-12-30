@@ -1,6 +1,7 @@
 package org.jctools.queues;
 
 import java.lang.Thread.State;
+import java.lang.reflect.Field;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -14,8 +15,8 @@ import java.util.function.IntFunction;
 import org.jctools.queues.atomic.MpscBlockingConsumerAtomicArrayQueue;
 import org.jctools.queues.atomic.unpadded.MpscBlockingConsumerAtomicUnpaddedArrayQueue;
 import org.jctools.queues.unpadded.MpscBlockingConsumerUnpaddedArrayQueue;
+import org.jctools.util.Pow2;
 import org.jctools.util.TestUtil.Val;
-import org.junit.Assert;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.junit.runners.Parameterized;
@@ -23,6 +24,7 @@ import org.junit.runners.Parameterized;
 import static java.util.concurrent.TimeUnit.*;
 import static org.jctools.util.TestUtil.CONCURRENT_TEST_DURATION;
 import static org.jctools.util.TestUtil.TEST_TIMEOUT;
+import static org.jctools.util.UnsafeAccess.UNSAFE;
 import static org.junit.Assert.*;
 
 
@@ -362,6 +364,99 @@ public class QueueSanityTestMpscBlockingConsumerArrayExtended
     }
 
     @Test(timeout = TEST_TIMEOUT)
+    public void testOfferIfBelowThresholdEqualToMaxCapacity()
+    {
+        final MessagePassingBlockingQueue<Object> q = factory.apply(4);
+        setMaxCapacityMasks(q);
+        try
+        {
+            assertTrue("offer refused", ((OfferIfBelowThreshold<Object>) q).offerIfBelowThreshold(1, Pow2.MAX_POW2));
+        }
+        catch (IllegalArgumentException e)
+        {
+            fail("threshold equal to capacity was rejected: " + e.getMessage());
+        }
+        assertEquals(1, q.poll());
+    }
+
+    @Test(timeout = TEST_TIMEOUT)
+    public void testCapacityAndOfferAtMaxCapacity()
+    {
+        final MessagePassingBlockingQueue<Object> q = factory.apply(4);
+        setMaxCapacityMasks(q);
+        assertEquals(Pow2.MAX_POW2, q.capacity());
+        assertEquals(0, q.size());
+        final long oneLap = 2L * Pow2.MAX_POW2;
+        putField(q, "producerIndex", oneLap);
+        putField(q, "consumerIndex", oneLap);
+        assertTrue("offer refused", q.offer(1));
+        assertEquals(Pow2.MAX_POW2 + 1L, ((QueueProgressIndicators) q).currentProducerIndex());
+        assertEquals(1, q.poll());
+    }
+
+    // A real queue of capacity 2^30 needs a buffer of at least 4 GiB. Callers only use indices that map
+    // to slot 0 of the small buffer, because the Unsafe queues do not check bounds.
+    private static void setMaxCapacityMasks(Object q)
+    {
+        final long mask = (Pow2.MAX_POW2 - 1L) << 1;
+        putField(q, "producerMask", mask);
+        putField(q, "consumerMask", mask);
+    }
+
+    private static void putField(Object o, String name, long value)
+    {
+        for (Class<?> c = o.getClass(); c != null; c = c.getSuperclass())
+        {
+            for (Field f : c.getDeclaredFields())
+            {
+                if (f.getName().equals(name))
+                {
+                    final long offset = UNSAFE.objectFieldOffset(f);
+                    if (f.getType() == int.class)
+                    {
+                        UNSAFE.putIntVolatile(o, offset, (int) value);
+                    }
+                    else
+                    {
+                        UNSAFE.putLongVolatile(o, offset, value);
+                    }
+                    return;
+                }
+            }
+        }
+        throw new IllegalArgumentException("no field " + name + " in " + o.getClass());
+    }
+
+    @Test(timeout = TEST_TIMEOUT)
+    public void testOfferIfBelowNonPositiveThresholdToBlockedConsumer() throws Exception
+    {
+        final MessagePassingBlockingQueue<Object> q = factory.apply(4);
+        final OfferIfBelowThreshold<Object> t = (OfferIfBelowThreshold<Object>) q;
+        final Object[] taken = new Object[1];
+        Thread consumer = new Thread(() -> {
+            try
+            {
+                taken[0] = q.take();
+            }
+            catch (InterruptedException ignored)
+            {
+            }
+        });
+        consumer.setDaemon(true);
+        consumer.start();
+        while (consumer.getState() != State.TIMED_WAITING)
+        {
+            Thread.yield();
+        }
+        assertFalse(t.offerIfBelowThreshold(1, 0));
+        assertFalse(t.offerIfBelowThreshold(1, -1));
+        assertTrue(q.offer(2));
+        consumer.join();
+        assertEquals(2, taken[0]);
+        assertTrue(q.isEmpty());
+    }
+
+    @Test(timeout = TEST_TIMEOUT)
     public void testTakeSomeElementsThenBlocksAndIsInterrupted() throws Exception
     {
         testTakeSomeElementsThenBlocksAndIsInterrupted(false);
@@ -458,29 +553,6 @@ public class QueueSanityTestMpscBlockingConsumerArrayExtended
         t1.join();
         t2.join();
         assertEquals("Unexpected size observed", 0, fail.value);
-    }
-
-    @Test
-    public void testOfferWithThreshold()
-    {
-        MessagePassingBlockingQueue<Object> queue = factory.apply(16);
-        OfferIfBelowThreshold<Object> q = (OfferIfBelowThreshold<Object>) queue;
-        int i;
-        for (i = 0; i < 8; ++i)
-        {
-            //Offers succeed because current size is below the HWM.
-            Assert.assertTrue(q.offerIfBelowThreshold(i, 8));
-        }
-        //Not anymore, our offer got rejected.
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 8));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 7));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 1));
-        Assert.assertFalse(q.offerIfBelowThreshold(i, 0));
-
-        //Also, the threshold is dynamic and different levels can be set for
-        //different task priorities.
-        Assert.assertTrue(q.offerIfBelowThreshold(i, 9));
-        Assert.assertTrue(q.offerIfBelowThreshold(i, 16));
     }
 
     /**

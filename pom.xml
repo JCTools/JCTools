@@ -227,6 +227,8 @@
                             <include>src/test/java/**/*.java</include>
                         </includes>
                         <eclipse>
+                            <!-- 4.26 is the newest Eclipse formatter that Spotless runs on JDK 11 -->
+                            <version>4.26</version>
                             <file>${maven.multiModuleProjectDirectory}/SpotlessStyle.xml</file>
                         </eclipse>
                     </java>

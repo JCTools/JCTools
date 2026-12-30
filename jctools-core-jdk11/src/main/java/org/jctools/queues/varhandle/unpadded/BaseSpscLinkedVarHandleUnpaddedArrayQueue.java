@@ -343,8 +343,10 @@ abstract class BaseSpscLinkedVarHandleUnpaddedArrayQueue<E> extends BaseSpscLink
         boolean isNextBuffer = e == JUMP;
         if (null != e && !isNextBuffer)
         {
-            soConsumerIndex(index + 1);// this ensures correctness on 32bit platforms
+            // Free the slot before publishing the index: SpscGrowableArrayQueue's producer, once in its
+            // max size buffer, writes up to consumerIndex + capacity - 1 (this slot) without checking it.
             soRefElement(buffer, offset, null);
+            soConsumerIndex(index + 1);// this ensures correctness on 32bit platforms
             return (E) e;
         }
         else if (isNextBuffer)
@@ -424,8 +426,8 @@ abstract class BaseSpscLinkedVarHandleUnpaddedArrayQueue<E> extends BaseSpscLink
         }
         else
         {
+            soRefElement(nextBuffer, offset, null);// slot first, then index: see poll()
             soConsumerIndex(index + 1);// this ensures correctness on 32bit platforms
-            soRefElement(nextBuffer, offset, null);
             return n;
         }
     }

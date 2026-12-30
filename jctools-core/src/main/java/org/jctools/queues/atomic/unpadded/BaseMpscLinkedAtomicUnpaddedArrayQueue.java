@@ -190,7 +190,10 @@ abstract class BaseMpscLinkedAtomicUnpaddedArrayQueue<E> extends BaseMpscLinkedA
         // Loading consumer before producer allows for producer increments after consumer index is read.
         // This ensures this method is conservative in it's estimate. Note that as this is an MPMC there is
         // nothing we can do to make this an exact method.
-        return ((lvConsumerIndex() - lvProducerIndex()) / 2 == 0);
+        final long cIndex = lvConsumerIndex();
+        final long pIndex = lvProducerIndex();
+        // The lowest producer index bit signals a resize in progress, so 0 or 1 delta are both empty.
+        return pIndex - cIndex < 2;
     }
 
     @Override

@@ -237,11 +237,12 @@ public class MpscBlockingConsumerUnpaddedArrayQueue<E> extends MpscBlockingConsu
     }
 
     /**
-     * {@link #offer} if {@link #size()} is less than threshold.
+     * {@link #offer Offers} the object if {@link #size()} is less than the threshold.
      *
      * @param e         the object to offer onto the queue, not null
      * @param threshold the maximum allowable size
-     * @return true if the offer is successful, false if queue size exceeds threshold
+     * @return true if the offer is successful, false if the queue size is at or above the threshold
+     * @throws IllegalArgumentException if the threshold is greater than {@link #capacity()}
      * @since 3.0.1
      */
     public boolean offerIfBelowThreshold(final E e, int threshold)
@@ -252,8 +253,17 @@ public class MpscBlockingConsumerUnpaddedArrayQueue<E> extends MpscBlockingConsu
         }
 
         final long mask = this.producerMask;
-        final long capacity = mask + 2;
-        threshold = threshold << 1;
+        final long capacity = mask + 2L;
+        if (threshold > (capacity >> 1))
+        {
+            throw new IllegalArgumentException("threshold is greater than capacity: " + threshold + " > " + (capacity >> 1));
+        }
+        // offerAndWakeup does not compare the size with the threshold
+        if (threshold <= 0)
+        {
+            return false;
+        }
+        final long shiftedThreshold = ((long) threshold) << 1;
         final E[] buffer = this.producerBuffer;
         long pIndex;
         while (true)
@@ -276,14 +286,11 @@ public class MpscBlockingConsumerUnpaddedArrayQueue<E> extends MpscBlockingConsu
 
             // available is also << 1
             final long available = producerLimit - pIndex;
-            // sizeEstimate <= size
             final long sizeEstimate = capacity - available;
 
-            if (sizeEstimate >= threshold ||
-                // producerLimit check allows for threshold >= capacity
-                producerLimit <= pIndex)
+            if (sizeEstimate >= shiftedThreshold)
             {
-                if (!recalculateProducerLimit(pIndex, producerLimit, lvConsumerIndex(), capacity, threshold))
+                if (!recalculateProducerLimit(pIndex, producerLimit, lvConsumerIndex(), capacity, shiftedThreshold))
                 {
                     return false;
                 }
@@ -386,7 +393,7 @@ public class MpscBlockingConsumerUnpaddedArrayQueue<E> extends MpscBlockingConsu
 
     private boolean recalculateProducerLimit(long mask, long pIndex, long producerLimit)
     {
-        return recalculateProducerLimit(pIndex, producerLimit, lvConsumerIndex(), mask + 2, mask + 2);
+        return recalculateProducerLimit(pIndex, producerLimit, lvConsumerIndex(), mask + 2L, mask + 2L);
     }
 
     private boolean recalculateProducerLimit(long pIndex, long producerLimit, long cIndex, long bufferCapacity, long threshold)
@@ -614,7 +621,7 @@ public class MpscBlockingConsumerUnpaddedArrayQueue<E> extends MpscBlockingConsu
     @Override
     public int capacity()
     {
-        return (int) ((consumerMask + 2) >> 1);
+        return (int) ((consumerMask + 2L) >> 1);
     }
 
     @Override
