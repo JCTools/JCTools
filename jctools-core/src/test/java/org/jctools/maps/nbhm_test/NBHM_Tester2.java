@@ -218,6 +218,78 @@ public class NBHM_Tester2
     }
 
     @Test
+    public void testGetk()
+    {
+        final int CNT = 10000;
+        NonBlockingHashMap<String, String> nbhm = new NonBlockingHashMap<>();
+        String[] keys = new String[CNT];
+        for (int i = 0; i < CNT; i++)
+        {
+            keys[i] = "k" + i;
+            assertThat(nbhm.getk("k" + i), nullValue());
+            nbhm.put(keys[i], "v");
+            assertThat(nbhm.getk("k" + i), sameInstance(keys[i]));
+            if ((i & 1) == 1)
+            {
+                nbhm.remove("k" + i);
+                assertThat("getk after remove", nbhm.getk("k" + i), nullValue());
+            }
+        }
+        // The puts resized the table several times.
+        for (int i = 0; i < CNT; i++)
+        {
+            assertThat(nbhm.getk("k" + i), (i & 1) == 0 ? sameInstance(keys[i]) : nullValue(String.class));
+        }
+    }
+
+    @Test
+    public void testGetkAfterReplaceOfAbsentKey()
+    {
+        NonBlockingHashMap<String, String> nbhm = new NonBlockingHashMap<>();
+        assertFalse(nbhm.replace("k1", "v1", "v2"));
+        assertTrue("replace must claim a key slot", Arrays.asList(nbhm.raw_array()).contains("k1"));
+        assertThat("getk after replace of an absent key", nbhm.getk("k1"), nullValue());
+    }
+
+    @Test(timeout = 60000)
+    public void testGetkDuringStalledCopy() throws Exception
+    {
+        // 512 gives 2048 slots in two copy chunks of 1024, so a getk that only calls help_copy misses the stalled slot.
+        final NonBlockingHashMap<Object, String> nbhm = new NonBlockingHashMap<>(512);
+        final StallKey stored = new StallKey("stall");
+        nbhm.put(stored, "v");
+        FutureTask<Void> copier = new FutureTask<>(() -> {
+            for (int i = 0; i < 100000 && stored._entered.getCount() > 0; i++)
+            {
+                nbhm.put("filler" + i, "x");
+            }
+            return null;
+        });
+        Thread copierThread = new Thread(copier);
+        stored._stallOn = copierThread;
+        copierThread.start();
+        while (!stored._entered.await(10, TimeUnit.MILLISECONDS))
+        {
+            if (copier.isDone())
+            {
+                copier.get();
+                fail("copier finished without a stall in the copy of the stored key");
+            }
+        }
+        try
+        {
+            assertThat("getk during the stalled copy", nbhm.getk(new StallKey("stall")), sameInstance((Object) stored));
+        }
+        finally
+        {
+            stored._release.countDown();
+        }
+        copier.get(10, TimeUnit.SECONDS);
+        assertThat(nbhm.getk(new StallKey("stall")), sameInstance((Object) stored));
+        assertThat(nbhm.get(new StallKey("stall")), is("v"));
+    }
+
+    @Test
     public void testIterationBig2()
     {
         final int CNT = 10000;
@@ -532,6 +604,44 @@ public class NBHM_Tester2
         public String toString()
         {
             return "Bonk_" + Integer.toString(_x);
+        }
+    }
+
+    // hashCode stalls the _stallOn thread until the test counts down _release. copy_slot boxes the old value
+    // before it hashes the key, so a copier that stalls in hashCode leaves the slot boxed but not copied.
+    static private final class StallKey
+    {
+        final String _s;
+        final CountDownLatch _entered = new CountDownLatch(1);
+        final CountDownLatch _release = new CountDownLatch(1);
+        volatile Thread _stallOn;
+
+        StallKey(String s)
+        {
+            _s = s;
+        }
+
+        public int hashCode()
+        {
+            if (Thread.currentThread() == _stallOn)
+            {
+                _stallOn = null;
+                _entered.countDown();
+                try
+                {
+                    _release.await();
+                }
+                catch (InterruptedException e)
+                {
+                    Thread.currentThread().interrupt();
+                }
+            }
+            return _s.hashCode();
+        }
+
+        public boolean equals(Object o)
+        {
+            return o instanceof StallKey && ((StallKey) o)._s.equals(_s);
         }
     }
 

@@ -130,6 +130,21 @@ public class nbhs_tester
     }
 
     @Test
+    public void testGet()
+    {
+        NonBlockingHashSet<String> set = new NonBlockingHashSet<>();
+        String k1 = new String("k1");
+        assertNull(set.get("k1"));
+        assertTrue(set.add(k1));
+        assertSame(k1, set.get("k1"));
+        assertTrue(set.remove("k1"));
+        assertFalse(set.contains("k1"));
+        assertNull("get(k1) after remove(k1)", set.get("k1"));
+        assertTrue(set.add("k1"));
+        assertEquals("k1", set.get("k1"));
+    }
+
+    @Test
     public void testSerial()
     {
         assertTrue(_nbhs.isEmpty());
