@@ -13,6 +13,11 @@
  */
 package org.jctools.queues.spec;
 
+/**
+ * @deprecated Deprecated since 3.0.0 with no replacement, along with {@link ConcurrentQueueSpec}:
+ * no external usage was reported and the project aims to minimize its surface area. Instantiate a
+ * queue implementation directly instead of describing it via a spec.
+ */
 @Deprecated//(since = "3.0.0")
 public enum Ordering
 {
