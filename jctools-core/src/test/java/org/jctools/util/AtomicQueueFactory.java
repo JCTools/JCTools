@@ -25,6 +25,9 @@ import java.util.Queue;
  *
  * @author nitsanw
  * @author akarnokd
+ * @deprecated Deprecated since 4.0.0 with no replacement: no external usage was reported and the
+ * project aims to minimize its surface area. Instantiate a queue implementation directly instead
+ * of obtaining one from this factory.
  */
 @Deprecated//(since = "4.0.0")
 public class AtomicQueueFactory

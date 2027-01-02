@@ -26,6 +26,9 @@ import java.util.concurrent.ConcurrentLinkedQueue;
  * their requirements on a higher level.
  *
  * @author nitsanw
+ * @deprecated Deprecated since 3.0.0 with no replacement: no external usage was reported and the
+ * project aims to minimize its surface area. Instantiate a queue implementation directly instead
+ * of obtaining one from this factory.
  */
 @Deprecated//(since = "3.0.0")
 public class QueueFactory

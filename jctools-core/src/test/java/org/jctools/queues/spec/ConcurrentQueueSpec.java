@@ -15,6 +15,11 @@ package org.jctools.queues.spec;
 
 import org.jctools.queues.MessagePassingQueue;
 
+/**
+ * @deprecated Deprecated since 3.0.0 with no replacement: no external usage was reported and the
+ * project aims to minimize its surface area. Instantiate a queue implementation directly instead
+ * of describing it via a spec.
+ */
 @Deprecated//(since = "3.0.0")
 public final class ConcurrentQueueSpec
 {
